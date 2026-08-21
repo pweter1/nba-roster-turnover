@@ -1,0 +1,9 @@
+# Extract stage (current)
+requests
+boto3
+python-dotenv
+
+# Transform / Load / Orchestrate stages (added as those stages are built)
+# pyspark
+# snowflake-connector-python
+# apache-airflow
