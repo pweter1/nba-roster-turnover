@@ -1,0 +1,21 @@
+# Secrets — never commit these
+.env
+.env.*
+
+# Python virtual environment
+.venv/
+venv/
+
+# Extracted data (regenerate by running the pipeline)
+data/
+
+# Python cache
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# macOS
+.DS_Store
+
+# VS Code (optional — remove if you want to share editor settings)
+.vscode/
