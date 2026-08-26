@@ -1,8 +1,8 @@
 # Do NBA teams that trade more players win more games?
 
-Short answer from the data: no, not really. If anything it's the other way around.
+The short answer from the data: no, not really. Actually, it makes it a tiny bit worse.
 
-I kept hearing the "blow it up and rebuild" argument in NBA discussion and wanted to check it against actual data instead of vibes. So I built a pipeline that pulls ten seasons of NBA data, works out how much each team's roster changed from one year to the next, and lines that up against how many games they won.
+Commentators and fans are always talking about the "blow it up and rebuild" strat. So I wanted to check it with actual data instead of vibes. I built a pipeline that pulls ten seasons of NBA data and calculate how much each team's roster changed from one year to the next. Then, I would see if that lines that up against how many games they won.
 
 ## What I found
 
@@ -11,7 +11,7 @@ Across the 2015–2024 seasons, roster turnover and win rate have a moderate neg
 - Teams that kept most of their roster (turnover under 50%) won about 55% of their games on average.
 - Teams that churned half their roster or more won about 47%.
 
-So stability edges out teardown. The big caveat, and I think this is the actual story, is that it's probably backwards from how it sounds: bad teams lose and *then* rebuild, so losing likely drives turnover more than turnover drives losing. There are exceptions too. The 2017 Celtics turned over 80% of their roster and still won 67% of their games, so it's a tendency, not a rule.
+So stability edges out teardown. The big caveat, and I think this is the actual story, is that it's probably backwards from how it sounds: bad teams lose and then rebuild, so losing likely drives turnover more than turnover drives losing. There are exceptions too. The 2017 Celtics turned over 80% of their roster and still won 67% of their games, so it's a tendency, not a rule.
 
 ## Stack
 
@@ -54,8 +54,8 @@ python load_snowflake.py    # load the final table into Snowflake
 
 The original plan had an Apache Airflow stage to schedule all of this. I left it out on purpose. This pipeline really only needs to run once a season, which makes it a weak showcase for what Airflow is actually good at, so I'd rather build orchestration properly in a separate project where a real schedule and cross-service dependencies matter. This repo is the ETL; orchestration gets its own home.
 
-## Things I'd add next
+## Things Id add next
 
 - Weight turnover by minutes played, so losing a starter counts more than losing a bench player.
-- Measure turnover of production (the points, rebounds, and assists that left the team) instead of just headcount.
+- Measure turnover of production (the points, rebonds, and asists that left the team) instead of just headcount.
 - Lag the comparison to see whether this season's churn predicts next season's record, which would help untangle the cause-and-effect problem above.
