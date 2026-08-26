@@ -1,9 +1,13 @@
-# Extract stage (current)
+# Extract + upload to S3 (local)
 requests
 boto3
 python-dotenv
 
-# Transform / Load / Orchestrate stages (added as those stages are built)
-# pyspark
-# snowflake-connector-python
-# apache-airflow
+# Load into Snowflake (local)
+# pandas is pinned below 2.3 because the Snowflake connector's write_pandas
+# doesn't yet support pandas 3.x.
+pandas<2.3
+snowflake-connector-python[pandas]
+
+# The Transform stage runs on Databricks, which provides Spark,
+# so pyspark isn't needed locally.

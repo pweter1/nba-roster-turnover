@@ -1,76 +1,61 @@
-# Do NBA Teams That Trade More Players Win More Games?
+# Do NBA teams that trade more players win more games?
 
-An ETL pipeline that pulls historical NBA roster and game data, calculates how much each team's roster changes year to year, and compares that against how many games they win — to see whether shaking up a roster actually pays off.
+Short answer from the data: no, not really. If anything it's the other way around.
 
-## Why This Project
+I kept hearing the "blow it up and rebuild" argument in NBA discussion and wanted to check it against actual data instead of vibes. So I built a pipeline that pulls ten seasons of NBA data, works out how much each team's roster changed from one year to the next, and lines that up against how many games they won.
 
-"Blow it up and rebuild" vs. "stay the course" is a constant debate in sports. This project uses real historical data to check: do teams that trade and swap players more often actually win more, or does roster stability matter more than fans think?
+## What I found
 
-## Architecture
+Across the 2015–2024 seasons, roster turnover and win rate have a moderate negative correlation, about -0.31. Put more simply:
 
-```
-balldontlie.io API (teams, games, player game logs)
-        │
-        ▼
-   AWS S3 (raw data lake)
-        │
-        ▼
-  Databricks + Apache Spark (calculate turnover, join with wins)
-        │
-        ▼
-     Snowflake (data warehouse)
-        │
-        ▼
-  Roster Turnover vs. Win Rate Analysis
-```
+- Teams that kept most of their roster (turnover under 50%) won about 55% of their games on average.
+- Teams that churned half their roster or more won about 47%.
 
-## Pipeline Stages
+So stability edges out teardown. The big caveat, and I think this is the actual story, is that it's probably backwards from how it sounds: bad teams lose and *then* rebuild, so losing likely drives turnover more than turnover drives losing. There are exceptions too. The 2017 Celtics turned over 80% of their roster and still won 67% of their games, so it's a tendency, not a rule.
 
-**1. Extract** — Pull every team, every game result, and every player's game-by-game stat line for each season from the balldontlie NBA API, and land it as raw files in an AWS S3 data lake. The API has no historical roster list, so a season's roster is reconstructed from which players actually logged minutes for each team.
+## Stack
 
-**2. Transform** — Using Databricks and Apache Spark, work out how much each team's roster changed from one season to the next, then join that against each team's win/loss record for the same season.
+- **Python** for the extraction and load scripts
+- **AWS S3** as the raw data lake
+- **Databricks + Apache Spark** for the transformations
+- **Snowflake** as the final warehouse
+- **SQL** for the analysis queries
 
-**3. Load** — Push the finished table — one row per team per season, with its roster-change rate and its win rate side by side — into a Snowflake data warehouse, where it can be queried with plain SQL.
+Data comes from [balldontlie.io](https://www.balldontlie.io/), a public NBA API. One thing to know if you're reproducing this: the free tier covers teams and games, but pulling player game logs needs their ALL-STAR plan ($10/mo), and those logs are how I reconstructed rosters. There's no historical roster endpoint, so I defined a team's roster for a season as everyone who logged minutes for them that year. That comes from the game logs, using the team on each individual stat line rather than the player's current team (which would misplace anyone who'd been traded).
 
-**4. Orchestrate** — Use Apache Airflow to run the whole pipeline on a schedule, so that when a new season finishes, its data flows through extract, transform, and load without anyone touching it by hand.
+## How it works
 
-## Running This Project
+Raw data goes to S3, gets transformed by Spark on Databricks, and lands in Snowflake.
+
+**Extract** (`extract_games.py`, `extract_stats.py`) pulls teams, game results, and every player's game log across ten seasons, writing them to local JSON partitioned by season. `s3_upload.py` mirrors that up to an S3 bucket.
+
+**Transform** (the two notebooks in `notebooks/`) runs on Databricks. One notebook reads the games back out of S3 and computes each team's win rate per season. The other derives rosters from the player logs, measures year-over-year turnover, and joins it against the win rates. The result is one row per team per season with its turnover rate and win rate side by side.
+
+**Load** (`load_snowflake.py`) reads that final table from S3 and loads it into Snowflake, then runs a few queries to check it landed.
+
+## Running it
+
+You'll need accounts for balldontlie (API key), AWS, Databricks (free edition), and Snowflake (free trial), with the credentials in a `.env` file. See `.env.example` for the full list of variables.
 
 ```bash
-# 1. Clone and enter the repo
-git clone https://github.com/pweter1/nba-roster-turnover.git
-cd nba-roster-turnover
-
-# 2. Create and activate a virtual environment
-python3 -m venv .venv
-source .venv/bin/activate        # Windows: .venv\Scripts\activate
-
-# 3. Install dependencies
+python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 
-# 4. Add your balldontlie API key
-cp .env.example .env
-# then open .env and paste in your key
+python extract_games.py     # teams + game results
+python extract_stats.py     # player game logs (needs the ALL-STAR plan)
+python s3_upload.py         # push raw data to S3
 
-# 5. Run the extract stage
-python extract_games.py          # teams + game results
-python extract_stats.py          # player game logs (used to derive rosters)
-python s3_upload.py              # push raw data to S3
+# then run the two notebooks in notebooks/ on Databricks
+
+python load_snowflake.py    # load the final table into Snowflake
 ```
 
-A free balldontlie account gives you an API key. Pulling the full player game logs uses their paid ALL-STAR tier, which is a low monthly cost and can be cancelled once the data is downloaded.
+## A note on orchestration
 
-## Project Status
+The original plan had an Apache Airflow stage to schedule all of this. I left it out on purpose. This pipeline really only needs to run once a season, which makes it a weak showcase for what Airflow is actually good at, so I'd rather build orchestration properly in a separate project where a real schedule and cross-service dependencies matter. This repo is the ETL; orchestration gets its own home.
 
-🚧 In progress
+## Things I'd add next
 
-- ✅ **Extract** — pulling teams, games, and player logs into S3 — built and running
-- ⬜ **Transform** — Spark job for roster turnover + win-rate join — not yet built
-- ⬜ **Load** — Snowflake warehouse — not yet built
-- ⬜ **Orchestrate** — Airflow scheduling — not yet built
-
-## Future Improvements
-
-- Break down turnover by player role (starters vs. bench) to see if it matters more
-- Add a simple interactive chart to explore results by team
-- Compare turnover trends before and after major trade deadlines
+- Weight turnover by minutes played, so losing a starter counts more than losing a bench player.
+- Measure turnover of production (the points, rebounds, and assists that left the team) instead of just headcount.
+- Lag the comparison to see whether this season's churn predicts next season's record, which would help untangle the cause-and-effect problem above.
